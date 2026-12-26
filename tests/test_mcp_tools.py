@@ -107,7 +107,8 @@ def test_record_schema_carries_every_non_suppressed_run_option():
     assert set(actions) == {"focus", "include", "exclude", "window",
                             "max_events", "max_bytes", "max_calls",
                             "no_cap", "no_children", "witness",
-                            "witness_backend"}
+                            "witness_backend", "gpu_witness",
+                            "gpu_witness_keep_raw", "gpu_witness_signal"}
 
     by_name = {f.name: f for f in tools.RECORD.fields}
     assert set(actions) <= set(by_name)
@@ -127,7 +128,9 @@ def test_record_schema_carries_every_non_suppressed_run_option():
                                       "exclude", "window", "max_events",
                                       "max_bytes", "max_calls", "no_cap",
                                       "no_children", "witness",
-                                      "witness_backend", "cwd", "python"]
+                                      "witness_backend", "gpu_witness",
+                                      "gpu_witness_keep_raw",
+                                      "gpu_witness_signal", "cwd", "python"]
     assert js["properties"]["no_cap"]["type"] == "boolean"
     for name in ("max_events", "max_bytes", "max_calls"):
         assert js["properties"][name]["type"] == "string"
@@ -334,7 +337,8 @@ def test_command_argv_for_record_refuses_by_the_same_rules():
     assert unknown.value.fields == ("cwdd",)
     assert ("command, focus, include, exclude, window, max_events, "
             "max_bytes, max_calls, no_cap, no_children, witness, "
-            "witness_backend, cwd, python") in (
+            "witness_backend, gpu_witness, gpu_witness_keep_raw, "
+            "gpu_witness_signal, cwd, python") in (
         unknown.value.message)
 
     with pytest.raises(schema.Rejection) as missing:

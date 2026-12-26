@@ -81,8 +81,9 @@ single anchor. Alignment is by clock, never by order.
 
 `atexit` writes a **final** footer after
 `cuptiActivityFlushAll(CUPTI_ACTIVITY_FLAG_FLUSH_FORCED)` and the dropped
-count. `SIGUSR1` writes a **snapshot** footer the same way; the process
-keeps running and later records are appended after that footer.
+count. `SIGUSR1` (or `SENSORIUM_GPU_WITNESS_SIGNAL`) writes a **snapshot**
+footer the same way; the process keeps running and later records are
+appended after that footer.
 
 The reader consumes every valid record in the file. The file is complete
 only when the last footer is final and no valid record follows it. A

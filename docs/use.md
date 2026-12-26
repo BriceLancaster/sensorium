@@ -61,7 +61,12 @@ traces your tests and your code, and not pytest's. `--witness` is a separate
 switch, off unless you pass it. It wraps that same run with strace (or
 `--witness-backend bpftrace`) and stores OS aggregates: exec, connect,
 opens of watched files, privilege changes. A missing tool or a blocked
-ptrace does not fail the run. `info` prints the status. The flag applies
+ptrace does not fail the run. `info` prints the status. `--gpu-witness`
+is the GPU switch, also off unless passed: CUPTI records kernels, copies
+and idle gaps. Missing CUPTI does not fail the run, and that is not zero
+kernels. `--gpu-witness-keep-raw` keeps the per-PID files.
+`--gpu-witness-signal` chooses the snapshot flush (default `SIGUSR1`);
+send that signal to a server before stopping it. The flags apply
 to `sensorium run` only. `--focus module:qualname`
 adds line-level capture with local-variable deltas for the named code;
 `--window QUALNAME` limits that capture to what runs inside one function's

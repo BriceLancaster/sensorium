@@ -1,0 +1,216 @@
+"""Keys, interval union, and idle-gap helpers for the GPU witness parser.
+
+Split out of `gpu_witness_parse.py` at the repository's 800-line ceiling.
+"""
+from __future__ import annotations
+
+import json
+
+from sensorium.gpu.format import NO_STREAM, DecodeResult, copy_kind_name
+from sensorium.store.reader import GpuGap
+
+MAX_KEY_BYTES = 240
+
+SYNC_TYPE_NAMES = {
+    0: "UNKNOWN",
+    1: "EVENT_SYNCHRONIZE",
+    2: "STREAM_WAIT_EVENT",
+    3: "STREAM_SYNCHRONIZE",
+    4: "CONTEXT_SYNCHRONIZE",
+}
+
+OVERHEAD_KIND_NAMES = {
+    0: "UNKNOWN",
+    1: "DRIVER_COMPILER",
+    1 << 16: "BUFFER_FLUSH",
+    (1 << 16) + 1: "INSTRUMENTATION",
+    (1 << 16) + 2: "RESOURCE",
+}
+
+GAP_BUCKETS = (
+    ("lt_10us", 10_000),
+    ("10_100us", 100_000),
+    ("100us_1ms", 1_000_000),
+    ("1_10ms", 10_000_000),
+    ("ge_10ms", None),
+)
+
+
+def canonical(obj: dict) -> str:
+    return json.dumps(obj, sort_keys=True, separators=(",", ":"))
+
+
+def clip_key(obj: dict, max_bytes: int = MAX_KEY_BYTES) -> tuple[str, bool]:
+    text = canonical(obj)
+    if len(text.encode("utf-8")) <= max_bytes:
+        return text, False
+    clipped = dict(obj)
+    for field_name in ("name", "name_mangled", "sync_type", "overhead_kind"):
+        original = clipped.get(field_name)
+        if not isinstance(original, str):
+            continue
+        keep = len(original)
+        while keep > 8 and len(canonical(clipped).encode("utf-8")) > max_bytes:
+            keep = max(8, keep // 2)
+            clipped[field_name] = original[:keep] + "..."
+        if len(canonical(clipped).encode("utf-8")) <= max_bytes:
+            return canonical(clipped), True
+    tiny = {"kind": str(obj.get("kind", "?")), "cut": True}
+    return canonical(tiny), True
+
+
+def union_ns(intervals: list[tuple[int, int]]) -> int:
+    if not intervals:
+        return 0
+    ordered = sorted(intervals)
+    total = 0
+    cur_s, cur_e = ordered[0]
+    for start, end in ordered[1:]:
+        if start <= cur_e:
+            if end > cur_e:
+                cur_e = end
+            continue
+        total += max(0, cur_e - cur_s)
+        cur_s, cur_e = start, end
+    total += max(0, cur_e - cur_s)
+    return total
+
+
+def merge_intervals(intervals: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    if not intervals:
+        return []
+    ordered = sorted(intervals)
+    out = [ordered[0]]
+    for start, end in ordered[1:]:
+        last_s, last_e = out[-1]
+        if start <= last_e:
+            out[-1] = (last_s, max(last_e, end))
+        else:
+            out.append((start, end))
+    return out
+
+
+def gap_bucket(dur_ns: int) -> str:
+    for name, limit in GAP_BUCKETS:
+        if limit is None or dur_ns < limit:
+            return name
+    return "ge_10ms"
+
+
+def dur_ns(start: int, end: int) -> int:
+    return max(0, int(end) - int(start))
+
+
+def stream_or_none(stream: int) -> int | None:
+    return None if stream == NO_STREAM else int(stream)
+
+
+def sync_name(sync_type: int) -> str:
+    return SYNC_TYPE_NAMES.get(int(sync_type), f"TYPE_{int(sync_type)}")
+
+
+def overhead_name(kind: int) -> str:
+    return OVERHEAD_KIND_NAMES.get(int(kind), f"KIND_{int(kind)}")
+
+
+def api_domain(domain: int) -> str:
+    if domain == 1:
+        return "runtime"
+    if domain == 2:
+        return "driver"
+    return f"domain_{int(domain)}"
+
+
+def collapse_stream(key_obj: dict) -> dict | None:
+    if "stream" not in key_obj:
+        return None
+    out = dict(key_obj)
+    del out["stream"]
+    return out
+
+
+def key_for(kind: str, rec, decoded: DecodeResult, resolve_name):
+    if kind == "kernel":
+        mangled = rec.name_mangled or decoded.names.get(rec.name_index, "")
+        got = resolve_name(mangled)
+        key = {
+            "name": got.name,
+            "name_mangled": got.name_mangled,
+            "device": rec.device,
+            "stream": rec.stream,
+            "graph": bool(rec.graph_id),
+        }
+        return key, None, 1 if rec.graph_id else 0, got.name, rec.device
+    if kind == "memcpy":
+        copy_kind = copy_kind_name(rec.copy_kind)
+        key = {
+            "copy_kind": copy_kind,
+            "device": rec.device,
+            "stream": rec.stream,
+            "graph": bool(rec.graph_id),
+        }
+        return (key, rec.bytes, 1 if rec.graph_id else 0,
+                f"memcpy {copy_kind}", rec.device)
+    if kind == "memset":
+        key = {
+            "device": rec.device,
+            "stream": rec.stream,
+            "graph": bool(rec.graph_id),
+        }
+        return key, rec.bytes, 1 if rec.graph_id else 0, "memset", rec.device
+    if kind == "sync":
+        key = {
+            "sync_type": sync_name(rec.sync_type),
+            "stream": stream_or_none(rec.stream),
+        }
+        return key, None, 0, sync_name(rec.sync_type), 0
+    if kind == "api":
+        key = {
+            "domain": api_domain(rec.domain),
+            "name": f"cbid:{rec.cbid}",
+        }
+        return key, None, 0, key["name"], 0
+    key = {"overhead_kind": overhead_name(rec.kind)}
+    return key, None, 0, key["overhead_kind"], 0
+
+
+def gaps_for(pid: int, device: int, merged: list[tuple[int, int]],
+             ops) -> list[GpuGap]:
+    gaps = []
+    for i in range(len(merged) - 1):
+        start = merged[i][1]
+        end = merged[i + 1][0]
+        dur = end - start
+        if dur <= 0:
+            continue
+        before = op_ending_at(ops, start)
+        after = op_starting_at(ops, end)
+        gaps.append(GpuGap(
+            id=0, pid=pid, device_id=device, start_ts_ns=start,
+            end_ts_ns=end, dur_ns=dur,
+            before_kind=None if before is None else before.kind,
+            before_name=None if before is None else before.name,
+            after_kind=None if after is None else after.kind,
+            after_name=None if after is None else after.name,
+        ))
+    return gaps
+
+
+def op_ending_at(ops, ts: int):
+    found = [op for op in ops if op.end_ts == ts]
+    if not found:
+        found = [op for op in ops if op.end_ts <= ts]
+        if not found:
+            return None
+        return max(found, key=lambda op: op.end_ts)
+    return found[-1]
+
+
+def op_starting_at(ops, ts: int):
+    found = [op for op in ops if op.start_ts == ts]
+    if not found:
+        found = [op for op in ops if op.start_ts >= ts]
+        if not found:
+            return None
+        return min(found, key=lambda op: op.start_ts)
+    return found[0]

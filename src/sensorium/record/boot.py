@@ -480,16 +480,8 @@ def _source_hashes(files) -> dict:
 
 
 def _write_run_meta(w, run_id, argv, focus, include, exclude, window,
-                    refocus_of, *, key, knobs, witness) -> dict:
-    # Rule v1 applies HERE, at the writer, before anything reaches disk:
-    # `env` is what the trace holds and there is no moment at which the
-    # plaintext was in the file. `env_hash` is taken over that stored
-    # environment and not over `os.environ`, so two runs of one unchanged
-    # shell hash alike whatever their secrets were -- a hash of the
-    # plaintext would report a world change whose evidence the trace no
-    # longer holds. `table` is the name -> digest map; `redact.meta` is the
-    # only thing that decides the `redaction` object's shape.
-    env, table = redact.env(os.environ, key, knobs)
+                    refocus_of, *, key, knobs, witness, gpu_witness=None) -> dict:
+    env, table = redact.env(_stored_environ(), key, knobs)
     redaction = redact.meta(key, knobs, table)
     w.set_meta("run_id", run_id)
     w.set_meta("argv", list(argv))
@@ -501,7 +493,7 @@ def _write_run_meta(w, run_id, argv, focus, include, exclude, window,
     w.set_meta("python", sys.version.split()[0])
     w.set_meta("recorder", _recorder_id())
     w.set_meta("lang", "python")
-    w.set_meta("capabilities", {**CAPABILITIES, "os_witness": witness is not None})
+    w.set_meta("capabilities", {**CAPABILITIES, "os_witness": witness is not None, "gpu_witness": gpu_witness is not None})
     for k, v in git_info(Path.cwd()).items():
         w.set_meta(k, v)
     # main_thread_ident is written after the Tracer exists (its serial for the
@@ -520,22 +512,14 @@ def _write_run_meta(w, run_id, argv, focus, include, exclude, window,
     w.set_meta("incomplete", True)      # cleared only after a clean finish
     if refocus_of:
         w.set_meta("refocus_of", refocus_of)
-    # Returned, not re-read: `_finalize_meta` rewrites this same object with
-    # the run's `values` count, and a second `redact.meta(...)` there could
-    # drift from the one the trace already holds.
     return redaction
 
 
 def _finalize_meta(w, *, exit_status, uncaught, stdin_consumed, children,
                    truncated_count, live_threads, entry, threads_started,
                    audit_errors, spawn_syscalls, task_errors,
-                   redaction, values, thread_starts, child_stats, witness) -> None:
+                   redaction, values, thread_starts, child_stats, witness, gpu_witness=None) -> None:
     """Close out the run. Runs after `w.seal()`, hence `set_meta_final`."""
-    # How many values rule v1 took, counted by the hand that wrote them (B3)
-    # -- captures taken by name or by content, output chunks and exception
-    # messages alike. Written only under `mode: on`: a recording made with
-    # the rule off counted nothing, and a `values: 0` there would read as
-    # "the rule ran and found none" (B26).
     if redaction.get("mode") == "on":
         w.set_meta_final("redaction", {**redaction, "values": values})
     w.set_meta_final("uncaught", uncaught)
@@ -585,8 +569,7 @@ def _finalize_meta(w, *, exit_status, uncaught, stdin_consumed, children,
     w.set_meta_final("source_hashes", _source_hashes(files))
     w.set_meta_final("exit_status", exit_status)
     w.set_meta_final("end_ts", time.time())
-    from sensorium.record.os_witness import write_witness_meta
-    write_witness_meta(w, witness)
+    _write_witness_meta(w, witness, gpu_witness)
     w.set_meta_final("late_writes", w.late_writes)   # read as late as possible
     w.set_meta_final("incomplete", False)
 
@@ -647,7 +630,7 @@ def _recording_gaps(live: list[str], dropped: int) -> str | None:
 
 def run_target(argv, *, focus=(), include=(), exclude=(), window=None,
                run_id=None, refocus_of=None, limits=None,
-               record_children=None, witness=None):
+               record_children=None, witness=None, gpu_witness=None):
     """Record one execution of `argv`. Returns (run_id, exit_status)."""
     run_id = run_id or paths.new_run_id()
     if not paths.is_valid_run_id(run_id):
@@ -678,7 +661,7 @@ def run_target(argv, *, focus=(), include=(), exclude=(), window=None,
     w = _LateWriteGuard(TraceWriter(trace_path))
     redaction = _write_run_meta(
         w, run_id, argv, focus, include, exclude, window, refocus_of,
-        key=key, knobs=knobs, witness=witness)
+        key=key, knobs=knobs, witness=witness, gpu_witness=gpu_witness)
     truncated_before = capture.capture_stats["truncated"]
     values_before = rv.stats["values"]
     if limits is None:
@@ -778,7 +761,7 @@ def run_target(argv, *, focus=(), include=(), exclude=(), window=None,
                 task_errors=tracer.task_errors,
                 redaction=redaction,
                 values=rv.stats["values"] - values_before,
-                thread_starts=thread_starts, child_stats=child_stats, witness=witness)
+                thread_starts=thread_starts, child_stats=child_stats, witness=witness, gpu_witness=gpu_witness)
         finally:
             w.close()                  # never skipped: no leaked connection
             gaps = _recording_gaps(live, w.late_writes)
@@ -786,6 +769,18 @@ def run_target(argv, *, focus=(), include=(), exclude=(), window=None,
                 print(gaps, file=sys.stderr)
     _auto_gc()
     return run_id, exit_status
+
+
+def _stored_environ() -> dict:
+    from sensorium.record.gpu_witness import strip_stored_env
+    return strip_stored_env(dict(os.environ))
+
+
+def _write_witness_meta(w, witness, gpu_witness) -> None:
+    from sensorium.record.os_witness import write_witness_meta
+    from sensorium.record.gpu_witness import write_gpu_witness_meta
+    write_witness_meta(w, witness)
+    write_gpu_witness_meta(w, gpu_witness)
 
 
 def _auto_gc() -> None:

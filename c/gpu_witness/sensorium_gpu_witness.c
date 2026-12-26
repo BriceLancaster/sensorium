@@ -112,6 +112,7 @@ static pthread_t g_flush_thread;
 static int g_flush_thread_started = 0;
 static struct sigaction g_prev_sigusr1;
 static int g_have_prev_sigusr1 = 0;
+static int g_snapshot_signal = SIGUSR1;
 
 static uint64_t clock_ns(clockid_t clk)
 {
@@ -711,6 +712,29 @@ static int env_flag(const char *name)
     return 1;
 }
 
+static int parse_snapshot_signal(void)
+{
+    const char *v = getenv("SENSORIUM_GPU_WITNESS_SIGNAL");
+    if (v == NULL || v[0] == '\0') {
+        return SIGUSR1;
+    }
+    if (strcmp(v, "SIGUSR1") == 0 || strcmp(v, "USR1") == 0) {
+        return SIGUSR1;
+    }
+    if (strcmp(v, "SIGUSR2") == 0 || strcmp(v, "USR2") == 0) {
+        return SIGUSR2;
+    }
+#ifdef SIGRTMIN
+    if (strncmp(v, "SIGRTMIN+", 9) == 0) {
+        int extra = atoi(v + 9);
+        if (extra >= 0 && SIGRTMIN + extra <= SIGRTMAX) {
+            return SIGRTMIN + extra;
+        }
+    }
+#endif
+    return SIGUSR1;
+}
+
 static void reset_after_fork_child(void)
 {
     uint32_t i;
@@ -776,7 +800,7 @@ static void install_sigusr1(void)
     sa.sa_handler = on_sigusr1;
     sigemptyset(&sa.sa_mask);
     sa.sa_flags = SA_RESTART;
-    if (sigaction(SIGUSR1, &sa, &g_prev_sigusr1) == 0) {
+    if (sigaction(g_snapshot_signal, &sa, &g_prev_sigusr1) == 0) {
         g_have_prev_sigusr1 = 1;
     }
 }
@@ -802,6 +826,7 @@ static int setup_locked_paths(void)
     g_max_file_bytes = parse_u64_env("SENSORIUM_GPU_WITNESS_MAX_FILE_BYTES",
                                      DEFAULT_MAX_FILE_BYTES);
     g_want_api = env_flag("SENSORIUM_GPU_WITNESS_API");
+    g_snapshot_signal = parse_snapshot_signal();
     return 0;
 }
 

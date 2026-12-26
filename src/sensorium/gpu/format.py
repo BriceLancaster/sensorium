@@ -204,6 +204,9 @@ class DecodeResult:
     complete: bool = False
     dropped: int | None = None
     truncated: bool = False
+    # Activity records in file order. Observation ids are this sequence,
+    # not `events.id`. Names, anchors and footers are not in this list.
+    activity: list[tuple[str, object]] = field(default_factory=list)
 
     @property
     def kernels_count(self) -> int:
@@ -420,12 +423,14 @@ def _take_kernel(result: DecodeResult, payload: bytes) -> bool:
      gx, gy, gz, bx, by, bz, regs, _pad, static, dynamic) = _KERNEL.unpack_from(
         payload, 0)
     mangled = result.names.get(name_index, "")
-    result.kernels.append(KernelRecord(
+    rec = KernelRecord(
         device=device, stream=stream, correlation=corr, graph_id=graph,
         graph_node_id=node, start=start, end=end, name_index=name_index,
         grid=(gx, gy, gz), block=(bx, by, bz), registers=regs,
         static_shared=static, dynamic_shared=dynamic, name_mangled=mangled,
-    ))
+    )
+    result.kernels.append(rec)
+    result.activity.append(("kernel", rec))
     return True
 
 
@@ -434,10 +439,12 @@ def _take_memcpy(result: DecodeResult, payload: bytes) -> bool:
         return False
     device, stream, corr, graph, start, end, nbytes, copy_kind = _MEMCPY.unpack_from(
         payload, 0)
-    result.memcpys.append(MemcpyRecord(
+    rec = MemcpyRecord(
         device=device, stream=stream, correlation=corr, graph_id=graph,
         start=start, end=end, bytes=nbytes, copy_kind=copy_kind,
-    ))
+    )
+    result.memcpys.append(rec)
+    result.activity.append(("memcpy", rec))
     return True
 
 
@@ -445,10 +452,12 @@ def _take_memset(result: DecodeResult, payload: bytes) -> bool:
     if len(payload) < _MEMSET.size:
         return False
     device, stream, corr, graph, start, end, nbytes = _MEMSET.unpack_from(payload, 0)
-    result.memsets.append(MemsetRecord(
+    rec = MemsetRecord(
         device=device, stream=stream, correlation=corr, graph_id=graph,
         start=start, end=end, bytes=nbytes,
-    ))
+    )
+    result.memsets.append(rec)
+    result.activity.append(("memset", rec))
     return True
 
 
@@ -456,10 +465,12 @@ def _take_sync(result: DecodeResult, payload: bytes) -> bool:
     if len(payload) < _SYNC.size:
         return False
     sync_type, stream, corr, start, end = _SYNC.unpack_from(payload, 0)
-    result.syncs.append(SyncRecord(
+    rec = SyncRecord(
         sync_type=sync_type, stream=stream, correlation=corr,
         start=start, end=end,
-    ))
+    )
+    result.syncs.append(rec)
+    result.activity.append(("sync", rec))
     return True
 
 
@@ -467,10 +478,12 @@ def _take_api(result: DecodeResult, payload: bytes) -> bool:
     if len(payload) < _API.size:
         return False
     domain, _p8, _p16, cbid, corr, thread, start, end = _API.unpack_from(payload, 0)
-    result.apis.append(ApiRecord(
+    rec = ApiRecord(
         domain=domain, cbid=cbid, correlation=corr, thread=thread,
         start=start, end=end,
-    ))
+    )
+    result.apis.append(rec)
+    result.activity.append(("api", rec))
     return True
 
 
@@ -478,7 +491,9 @@ def _take_overhead(result: DecodeResult, payload: bytes) -> bool:
     if len(payload) < _OVERHEAD.size:
         return False
     kind, start, end = _OVERHEAD.unpack_from(payload, 0)
-    result.overheads.append(OverheadRecord(kind=kind, start=start, end=end))
+    rec = OverheadRecord(kind=kind, start=start, end=end)
+    result.overheads.append(rec)
+    result.activity.append(("overhead", rec))
     return True
 
 

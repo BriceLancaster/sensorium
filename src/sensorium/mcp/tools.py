@@ -100,7 +100,9 @@ def _record_schema() -> ToolSchema:
             ("max_events", "string"), ("max_bytes", "string"),
             ("max_calls", "string"), ("no_cap", "boolean"),
             ("no_children", "boolean"), ("witness", "boolean"),
-            ("witness_backend", "string"))
+            ("witness_backend", "string"), ("gpu_witness", "boolean"),
+            ("gpu_witness_keep_raw", "boolean"),
+            ("gpu_witness_signal", "string"))
     if not p.description:
         raise schema.SchemaError("run: the command has no description; "
                                  "the server refuses to boot")

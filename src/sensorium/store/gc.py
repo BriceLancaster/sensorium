@@ -184,6 +184,11 @@ def _unlink(path: Path) -> None:
     path.unlink(missing_ok=True)
     for ext in ("-wal", "-shm"):
         Path(str(path) + ext).unlink(missing_ok=True)
+    raw = path.parent.parent / "gpu-raw" / path.stem
+    if raw.is_dir():
+        for child in raw.iterdir():
+            child.unlink(missing_ok=True)
+        raw.rmdir()
 
 
 def vacuum(path: Path) -> None:
