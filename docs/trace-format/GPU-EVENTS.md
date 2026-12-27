@@ -136,9 +136,11 @@ drops `stream` first and records that in
 `max_key_bytes` stays 240. When a kernel key exceeds that cap, the
 writer shortens `name_mangled` first so `name` can keep the demangled
 qualified symbol and template head (`xt::gate_up_tma<2048>`). A leading
-`void ` and the parameter list are dropped only if the key still does
-not fit. Cuts use the exact remaining byte budget. `truncated` is 1
-when any of those cuts ran. Raising the 240-byte default is not
+`void ` and the trailing function parameter list are dropped only if
+the key still does not fit. `(anonymous namespace)` is part of the
+qualified symbol, not a parameter list, so kernels under that namespace
+stay distinct. Cuts use the exact remaining byte budget. `truncated` is
+1 when any of those cuts ran. Raising the 240-byte default is not
 required for readable Basalt and PyTorch names.
 
 ### `gpu_gaps`

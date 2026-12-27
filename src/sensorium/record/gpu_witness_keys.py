@@ -78,17 +78,70 @@ def _strip_void(name: str) -> str:
     return name[5:] if name.startswith("void ") else name
 
 
-def _template_head(name: str) -> str:
-    """Qualified symbol plus template arguments, without the parameter list."""
+_ANON_NAMESPACE = "(anonymous namespace)"
+_TRAILING_NAME_QUALIFIERS = (
+    "&&",
+    "&",
+    "const",
+    "volatile",
+    "noexcept",
+    "__restrict__",
+    "__restrict",
+    "restrict",
+)
+
+
+def _rstrip_name_qualifiers(name: str) -> str:
+    """Drop trailing cv-/ref-qualifiers that can follow a parameter list."""
+    text = name.rstrip()
+    while True:
+        cut = None
+        for qual in _TRAILING_NAME_QUALIFIERS:
+            if not text.endswith(qual):
+                continue
+            head = text[: -len(qual)]
+            if qual[0].isalnum() or qual[0] == "_":
+                if head and (head[-1].isalnum() or head[-1] == "_"):
+                    continue
+            cut = head.rstrip()
+            break
+        if cut is None:
+            return text
+        text = cut
+
+
+def _trailing_param_open(name: str) -> int | None:
+    """Index of `(` opening a trailing balanced parameter list, or None."""
+    if not name.endswith(")"):
+        return None
     depth = 0
-    for index, char in enumerate(name):
-        if char == "<":
+    for index in range(len(name) - 1, -1, -1):
+        char = name[index]
+        if char == ")":
             depth += 1
-        elif char == ">":
-            depth = max(0, depth - 1)
-        elif char == "(" and depth == 0:
-            return name[:index].rstrip()
-    return name
+        elif char == "(":
+            depth -= 1
+            if depth == 0:
+                return index
+            if depth < 0:
+                return None
+    return None
+
+
+def _template_head(name: str) -> str:
+    """Qualified symbol plus template arguments, without the parameter list.
+
+    Only the trailing function parameter list is removed. `(anonymous
+    namespace)`, parenthesized expressions inside `<...>`, and a name with
+    no parameter list stay intact.
+    """
+    core = _rstrip_name_qualifiers(name)
+    start = _trailing_param_open(core)
+    if start is None:
+        return name
+    if core[start:] == _ANON_NAMESPACE:
+        return name
+    return name[:start].rstrip()
 
 
 def clip_key(obj: dict, max_bytes: int = MAX_KEY_BYTES) -> tuple[str, bool]:
