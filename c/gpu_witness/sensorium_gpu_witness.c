@@ -56,15 +56,12 @@
 #define DOMAIN_RUNTIME 1
 #define DOMAIN_DRIVER 2
 
-/* Kernel / memcpy / memset / sync aliases: the installed cupti.h points
- * these at the current numbered structs (Kernel11 / Memcpy6 on CUDA 13.1,
- * newer numbers on a later toolkit). Numbered versions are recorded in
- * the file header so the reader can refuse a layout it does not know. */
-typedef CUpti_ActivityKernel SensoriumKernel;
-typedef CUpti_ActivityMemcpy SensoriumMemcpy;
-typedef CUpti_ActivityMemset SensoriumMemset;
-typedef CUpti_ActivitySynchronization SensoriumSync;
-
+/* Select the numbered CUPTI activity structs `pkg.py` probed from cupti.h.
+ * CUDA 13.1's unversioned aliases omit graphId/graphNodeId; Kernel11,
+ * Memcpy6, Memset4 and Synchronization2 still carry the fields this
+ * writer records. SENSORIUM_CUPTI_* wins, then SENSORIUM_*_LAYOUT, then
+ * CUPTI_API_VERSION, then the unversioned alias. Numbered versions are
+ * stored in the file header so the reader can refuse an unknown layout. */
 #ifndef SENSORIUM_KERNEL_LAYOUT
 #define SENSORIUM_KERNEL_LAYOUT 0
 #endif
@@ -77,8 +74,76 @@ typedef CUpti_ActivitySynchronization SensoriumSync;
 #ifndef SENSORIUM_SYNC_LAYOUT
 #define SENSORIUM_SYNC_LAYOUT 0
 #endif
+#ifndef SENSORIUM_CUPTI_KERNEL
+#define SENSORIUM_CUPTI_KERNEL SENSORIUM_KERNEL_LAYOUT
+#endif
+#ifndef SENSORIUM_CUPTI_MEMCPY
+#define SENSORIUM_CUPTI_MEMCPY SENSORIUM_MEMCPY_LAYOUT
+#endif
+#ifndef SENSORIUM_CUPTI_MEMSET
+#define SENSORIUM_CUPTI_MEMSET SENSORIUM_MEMSET_LAYOUT
+#endif
+#ifndef SENSORIUM_CUPTI_SYNC
+#define SENSORIUM_CUPTI_SYNC SENSORIUM_SYNC_LAYOUT
+#endif
 #ifndef SENSORIUM_LAYOUT_ID
 #define SENSORIUM_LAYOUT_ID 1
+#endif
+
+#if SENSORIUM_CUPTI_KERNEL >= 12
+typedef CUpti_ActivityKernel12 SensoriumKernel;
+#elif SENSORIUM_CUPTI_KERNEL >= 11
+typedef CUpti_ActivityKernel11 SensoriumKernel;
+#elif SENSORIUM_CUPTI_KERNEL >= 10
+typedef CUpti_ActivityKernel10 SensoriumKernel;
+#elif SENSORIUM_CUPTI_KERNEL >= 9
+typedef CUpti_ActivityKernel9 SensoriumKernel;
+#elif SENSORIUM_CUPTI_KERNEL >= 8
+typedef CUpti_ActivityKernel8 SensoriumKernel;
+#elif SENSORIUM_CUPTI_KERNEL >= 7
+typedef CUpti_ActivityKernel7 SensoriumKernel;
+#elif SENSORIUM_CUPTI_KERNEL >= 6
+typedef CUpti_ActivityKernel6 SensoriumKernel;
+#elif SENSORIUM_CUPTI_KERNEL >= 5
+typedef CUpti_ActivityKernel5 SensoriumKernel;
+#elif SENSORIUM_CUPTI_KERNEL >= 4
+typedef CUpti_ActivityKernel4 SensoriumKernel;
+#elif CUPTI_API_VERSION >= 26
+typedef CUpti_ActivityKernel11 SensoriumKernel;
+#else
+typedef CUpti_ActivityKernel SensoriumKernel;
+#endif
+
+#if SENSORIUM_CUPTI_MEMCPY >= 7
+typedef CUpti_ActivityMemcpy7 SensoriumMemcpy;
+#elif SENSORIUM_CUPTI_MEMCPY >= 6
+typedef CUpti_ActivityMemcpy6 SensoriumMemcpy;
+#elif SENSORIUM_CUPTI_MEMCPY >= 5
+typedef CUpti_ActivityMemcpy5 SensoriumMemcpy;
+#elif SENSORIUM_CUPTI_MEMCPY >= 4
+typedef CUpti_ActivityMemcpy4 SensoriumMemcpy;
+#elif CUPTI_API_VERSION >= 26
+typedef CUpti_ActivityMemcpy6 SensoriumMemcpy;
+#else
+typedef CUpti_ActivityMemcpy SensoriumMemcpy;
+#endif
+
+#if SENSORIUM_CUPTI_MEMSET >= 4
+typedef CUpti_ActivityMemset4 SensoriumMemset;
+#elif SENSORIUM_CUPTI_MEMSET >= 3
+typedef CUpti_ActivityMemset3 SensoriumMemset;
+#elif CUPTI_API_VERSION >= 26
+typedef CUpti_ActivityMemset4 SensoriumMemset;
+#else
+typedef CUpti_ActivityMemset SensoriumMemset;
+#endif
+
+#if SENSORIUM_CUPTI_SYNC >= 2
+typedef CUpti_ActivitySynchronization2 SensoriumSync;
+#elif CUPTI_API_VERSION >= 26
+typedef CUpti_ActivitySynchronization2 SensoriumSync;
+#else
+typedef CUpti_ActivitySynchronization SensoriumSync;
 #endif
 
 struct name_ent {

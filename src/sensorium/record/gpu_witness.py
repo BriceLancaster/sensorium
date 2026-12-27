@@ -238,8 +238,15 @@ def attach(gpu_dir: Path, run_file: Path, *, keep_raw: bool = False) -> str:
     if not files:
         detail = _not_zero(NO_FILE_DETAIL + ".")
         return _write_failure(trace, detail)
+    raw_kept = False
+    if keep_raw:
+        try:
+            _keep_raw(run_id, gpu_dir)
+            raw_kept = True
+        except OSError:
+            raw_kept = False
     try:
-        parsed = parse_run(gpu_dir, target_pid=target_pid, raw_kept=keep_raw)
+        parsed = parse_run(gpu_dir, target_pid=target_pid, raw_kept=raw_kept)
     except Exception as exc:  # noqa: BLE001 -- attachment must not hide the run
         return cli_note("blocked", "cupti", _not_zero(
             f"GPU records could not be attached ({exc}). "
@@ -253,7 +260,7 @@ def attach(gpu_dir: Path, run_file: Path, *, keep_raw: bool = False) -> str:
             pass
         if not keep_raw:
             _remove_raw(gpu_dir)
-        return _write_failure(trace, detail)
+        return _write_failure(trace, detail, raw_kept=raw_kept)
     if not parsed.included_pids:
         detail = _not_zero(
             "GPU witness files were found, but none belonged to the "
@@ -264,10 +271,9 @@ def attach(gpu_dir: Path, run_file: Path, *, keep_raw: bool = False) -> str:
             pass
         if not keep_raw:
             _remove_raw(gpu_dir)
-        return _write_failure(trace, detail)
+        return _write_failure(trace, detail, raw_kept=raw_kept)
     try:
-        if keep_raw:
-            _keep_raw(run_id, gpu_dir)
+        if raw_kept:
             parsed.limits["raw_kept"] = True
         _write_recorded(trace, parsed)
     except Exception as exc:  # noqa: BLE001
@@ -293,10 +299,11 @@ def attach_files(trace: Path, gpu_dir: Path, *, target_pid: int | None,
     return parsed
 
 
-def _write_failure(trace: Path, detail: str) -> str:
+def _write_failure(trace: Path, detail: str, *, raw_kept: bool = False) -> str:
+    extra = {"gpu_witness_limits": {"raw_kept": True}} if raw_kept else None
     try:
         _replace_meta(trace, stamp(status="blocked", backend="cupti",
-                                   detail=detail, overflow=0))
+                                   detail=detail, overflow=0, extra=extra))
     except Exception as exc:  # noqa: BLE001
         return cli_note("blocked", "cupti", _not_zero(
             f"GPU records could not be attached ({exc})."))

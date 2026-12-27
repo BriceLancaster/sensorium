@@ -15,7 +15,8 @@ from sensorium import paths
 from sensorium.exit import ANSWERED, BAD_CALL, UNSETTLED
 from sensorium.query.caps import require, witness_gap
 from sensorium.query.fmt import more_note
-from sensorium.query.gpu_events import _fmt_bytes, _fmt_ns, _summary_line
+from sensorium.query.gpu_events import (
+    _fmt_bytes, _fmt_ns, _summary_line, gap_endpoint)
 from sensorium.query.help import LIMIT_HELP, RUN_HELP
 from sensorium.store.reader import Trace
 
@@ -179,14 +180,10 @@ def _print_recorded(trace, args) -> None:
 
 
 def _print_raw(trace, limits: dict) -> None:
-    if not limits.get("raw_kept"):
-        return
-    run_id = trace.meta.get("run_id", trace.path.stem)
-    raw = paths.trace_root() / "gpu-raw" / run_id
-    if raw.is_dir():
-        print(f"gpu raw: kept at {raw}")
-    else:
-        print(f"gpu raw: raw_kept is true, but {raw} is missing.")
+    from sensorium.query.gpu_events import _raw_kept_line
+    line = _raw_kept_line(trace, limits)
+    if line:
+        print(line)
 
 
 def _print_procs(trace, pid) -> None:
@@ -242,8 +239,9 @@ def _print_aggregates(rows, args, overflow: int) -> None:
 def _aggregate_line(row) -> str:
     key = _key(row.key)
     label = _aggregate_label(row.kind, key)
+    head = row.kind if not label or label == row.kind else f"{row.kind}  {label}"
     parts = [
-        f"{row.kind}  {label}",
+        head,
         f"pid {row.pid}",
         f"count {row.count}",
         f"total {_fmt_ns(row.total_ns)}",
@@ -268,7 +266,7 @@ def _aggregate_label(kind: str, key: dict) -> str:
         return str(key.get("copy_kind") or "?")
     if kind == "memset":
         device = key.get("device")
-        return f"device {device}" if device is not None else "memset"
+        return f"device {device}" if device is not None else ""
     if kind == "sync":
         return str(key.get("sync_type") or "?")
     if kind == "api":
@@ -290,13 +288,10 @@ def _print_gaps(trace, pid) -> None:
         print("  none")
         return
     for gap in gaps:
-        before_kind = gap.before_kind or "?"
-        before_name = gap.before_name or "?"
-        after_kind = gap.after_kind or "?"
-        after_name = gap.after_name or "?"
+        before = gap_endpoint(gap.before_kind, gap.before_name)
+        after = gap_endpoint(gap.after_kind, gap.after_name)
         print(f"  {_fmt_ns(gap.dur_ns)}  pid {gap.pid}  device {gap.device_id}  "
-              f"before {before_kind} {before_name}  "
-              f"after {after_kind} {after_name}")
+              f"before {before}  after {after}")
 
 
 def _key(text: str) -> dict:

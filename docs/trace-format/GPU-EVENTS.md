@@ -133,6 +133,14 @@ what a breakdown has to show. If the key cap is hit, the fallback key
 drops `stream` first and records that in
 `gpu_witness_limits.stream_collapsed`.
 
+`max_key_bytes` stays 240. When a kernel key exceeds that cap, the
+writer shortens `name_mangled` first so `name` can keep the demangled
+qualified symbol and template head (`xt::gate_up_tma<2048>`). A leading
+`void ` and the parameter list are dropped only if the key still does
+not fit. Cuts use the exact remaining byte budget. `truncated` is 1
+when any of those cuts ran. Raising the 240-byte default is not
+required for readable Basalt and PyTorch names.
+
 ### `gpu_gaps`
 
 The longest GPU-idle gaps per process and device, at most `max_gaps`
@@ -208,8 +216,11 @@ including when it is 0.
 - `unparsed` counts records of a kind or layout the reader does not know.
 - CUPTI dropped records are not overflow. They are records CUPTI never
   wrote. They are summed from the footers into `gpu_summary.dropped`. If
-  any footer is missing, `gpu_summary.dropped` is null and
-  `gpu_events_detail` says the dropped count is unknown.
+  a CUDA-initialized included process is missing a footer,
+  `gpu_summary.dropped` is null and `gpu_events_detail` says the dropped
+  count is unknown. A sibling or parent that loaded the injector with
+  `cuda_initialized = 0` and no GPU records does not make dropped
+  unknown when at least one included process initialized CUDA.
 
 `truncated_count` stays the capture-clip count. It does not include GPU
 loss.
@@ -217,8 +228,10 @@ loss.
 Raw records are not stored in SQLite by default. `--gpu-witness-keep-raw`
 copies the per-PID files next to the trace as
 `<trace root>/gpu-raw/<run_id>/gpu.<pid>.bin`, mode 0600, and sets
-`gpu_witness_limits.raw_kept`. `gc` must then remove that directory with
-the trace.
+`gpu_witness_limits.raw_kept`. That copy still happens when attach ends
+`blocked` and the per-PID files exist, so a SIGKILL with unflushed
+records can be inspected. `info` prints the kept directory path. `gc`
+must then remove that directory with the trace.
 
 ## Clocks
 
@@ -268,7 +281,7 @@ idle figures, and `gpu_events_detail` says its times are unaligned.
 
 | Field | Meaning |
 |---|---|
-| `complete` | false when any included PID file lacks a footer or was cut by `max_file_bytes`. |
+| `complete` | false when a CUDA-initialized included PID file lacks a footer, when no included process initialized CUDA and any included file lacks a footer, or when a file was cut by `max_file_bytes`. A loaded process with `cuda_initialized = 0` and no GPU records does not force `complete` false if another included process initialized CUDA and flushed. |
 | `span_start_ts_ns`, `span_end_ts_ns` | First GPU operation start to last GPU operation end, converted clock, over included PIDs. |
 | `span_ns` | `span_end - span_start`. |
 | `active_union_ns` | Length of the union of active intervals across streams, per device, summed over devices. Overlap is counted once. |

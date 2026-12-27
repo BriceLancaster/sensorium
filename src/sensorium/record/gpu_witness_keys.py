@@ -40,20 +40,94 @@ def canonical(obj: dict) -> str:
     return json.dumps(obj, sort_keys=True, separators=(",", ":"))
 
 
+def _utf8_len(text: str) -> int:
+    return len(text.encode("utf-8"))
+
+
+def _fits(obj: dict, max_bytes: int) -> bool:
+    return _utf8_len(canonical(obj)) <= max_bytes
+
+
+def _clip_field_exact(obj: dict, field_name: str, max_bytes: int) -> bool:
+    """Shrink `field_name` to the longest prefix that keeps the key in budget."""
+    original = obj.get(field_name)
+    if not isinstance(original, str):
+        return _fits(obj, max_bytes)
+    if _fits(obj, max_bytes):
+        return True
+    lo, hi = 0, len(original)
+    best = None
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        candidate = original[:mid] + ("..." if mid < len(original) else "")
+        trial = dict(obj)
+        trial[field_name] = candidate
+        if _fits(trial, max_bytes):
+            best = candidate
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    if best is None:
+        obj[field_name] = "..."
+        return _fits(obj, max_bytes)
+    obj[field_name] = best
+    return True
+
+
+def _strip_void(name: str) -> str:
+    return name[5:] if name.startswith("void ") else name
+
+
+def _template_head(name: str) -> str:
+    """Qualified symbol plus template arguments, without the parameter list."""
+    depth = 0
+    for index, char in enumerate(name):
+        if char == "<":
+            depth += 1
+        elif char == ">":
+            depth = max(0, depth - 1)
+        elif char == "(" and depth == 0:
+            return name[:index].rstrip()
+    return name
+
+
 def clip_key(obj: dict, max_bytes: int = MAX_KEY_BYTES) -> tuple[str, bool]:
+    """Fit a canonical key into `max_bytes`.
+
+    Kernel keys keep `name` readable: `name_mangled` is shortened first,
+    then a leading `void ` and the parameter list, and only then is `name`
+    clipped. Each cut uses the exact remaining byte budget, not repeated
+    halving. `MAX_KEY_BYTES` stays 240.
+    """
     text = canonical(obj)
-    if len(text.encode("utf-8")) <= max_bytes:
+    if _utf8_len(text) <= max_bytes:
         return text, False
     clipped = dict(obj)
+    name = clipped.get("name")
+    mangled = clipped.get("name_mangled")
+    if isinstance(name, str) and isinstance(mangled, str):
+        if not _clip_field_exact(clipped, "name_mangled", max_bytes):
+            clipped["name_mangled"] = "..."
+        if _fits(clipped, max_bytes):
+            return canonical(clipped), True
+        stripped = _strip_void(clipped["name"])
+        if stripped != clipped["name"]:
+            clipped["name"] = stripped
+            if _fits(clipped, max_bytes):
+                return canonical(clipped), True
+        head = _template_head(clipped["name"])
+        if head != clipped["name"]:
+            clipped["name"] = head
+            if _fits(clipped, max_bytes):
+                return canonical(clipped), True
+        _clip_field_exact(clipped, "name", max_bytes)
+        if _fits(clipped, max_bytes):
+            return canonical(clipped), True
     for field_name in ("name", "name_mangled", "sync_type", "overhead_kind"):
-        original = clipped.get(field_name)
-        if not isinstance(original, str):
+        if field_name not in clipped:
             continue
-        keep = len(original)
-        while keep > 8 and len(canonical(clipped).encode("utf-8")) > max_bytes:
-            keep = max(8, keep // 2)
-            clipped[field_name] = original[:keep] + "..."
-        if len(canonical(clipped).encode("utf-8")) <= max_bytes:
+        _clip_field_exact(clipped, field_name, max_bytes)
+        if _fits(clipped, max_bytes):
             return canonical(clipped), True
     tiny = {"kind": str(obj.get("kind", "?")), "cut": True}
     return canonical(tiny), True
