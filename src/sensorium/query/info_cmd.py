@@ -11,6 +11,7 @@ from collections import Counter
 
 from sensorium import paths, redact
 from sensorium.exit import ANSWERED
+from sensorium.query.gpu_events import gpu_event_lines
 from sensorium.query.os_events import os_event_lines
 from sensorium.query.fmt import fmt_exc
 from sensorium.query.help import RUN_HELP
@@ -292,6 +293,8 @@ def run(args) -> int:
     print(f"recorder: {t.recorder}  lang: {t.lang}  "
           f"capabilities: {capabilities_line(t)}")
     for line in os_event_lines(t):
+        print(line)
+    for line in gpu_event_lines(t):
         print(line)
     print("recorded: " + "  ".join(f"{k} {counts.get(k, 0)}" for k in
                                    ("CALL", "RETURN", "RAISE", "HANDLED",

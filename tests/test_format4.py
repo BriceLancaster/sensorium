@@ -14,9 +14,12 @@ def test_recorder_writes_recorder_lang_and_full_capabilities(tmp_path):
     m = Trace.open(trace).meta
     assert m["lang"] == "python"
     assert m["recorder"].startswith("sensorium ")
-    assert m["capabilities"] == {**boot.CAPABILITIES, "os_witness": False}
+    assert m["capabilities"] == {**boot.CAPABILITIES, "os_witness": False,
+                                 "gpu_witness": False}
     assert m["capabilities"]["os_witness"] is False
-    assert all(v for k, v in m["capabilities"].items() if k != "os_witness")
+    assert m["capabilities"]["gpu_witness"] is False
+    assert all(v for k, v in m["capabilities"].items()
+               if k not in ("os_witness", "gpu_witness"))
     assert m["trace_format"] == 4
     t = Trace.open(trace)
     assert t.lang == "python" and t.declares("threads") is True
