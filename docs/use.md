@@ -17,6 +17,7 @@ Command reference. The short list is in [../README.md](../README.md).
     sensorium diff RUN_A RUN_B                    # where two runs part
     sensorium refocus last --focus fog:compute    # re-run deeper, verified
     sensorium redact --all --dry-run              # what an older store still holds
+    sensorium gpu show last                       # GPU witness summary, processes, aggregates, gaps
     sensorium mcp --allow-run                     # serve all of the above to a model (MCP, stdio)
 
 Per-line state is opt-in at record time, so a predicate over locals needs a
@@ -66,7 +67,10 @@ is the GPU switch, also off unless passed: CUPTI records kernels, copies
 and idle gaps. Missing CUPTI does not fail the run, and that is not zero
 kernels. `--gpu-witness-keep-raw` keeps the per-PID files.
 `--gpu-witness-signal` chooses the snapshot flush (default `SIGUSR1`);
-send that signal to a server before stopping it. The flags apply
+send that signal to a server before stopping it. `sensorium gpu run --
+<cmd>` witnesses a native CUDA binary. `sensorium gpu show <run>` prints
+the recorded summary, processes, aggregates and idle gaps; an
+unwitnessed run is refused, never shown as zero kernels. The flags apply
 to `sensorium run` only. `--focus module:qualname`
 adds line-level capture with local-variable deltas for the named code;
 `--window QUALNAME` limits that capture to what runs inside one function's

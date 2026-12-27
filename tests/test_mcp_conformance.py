@@ -57,7 +57,7 @@ SUPPORTED = ["2026-07-28", "2025-11-25", "2025-06-18", "2025-03-26"]
 
 #: The tools offered without `--allow-run`, in the order they are shown.
 NINE = ["runs", "info", "tree", "frame", "grep", "exceptions", "failures",
-        "flow", "watch", "diff"]
+        "flow", "watch", "diff", "gpu_show"]
 
 #: ...and the tools the flag adds, in the order the gate appends them.
 ELEVEN = [*NINE, "refocus", "record", "record_c", "record_gpu"]

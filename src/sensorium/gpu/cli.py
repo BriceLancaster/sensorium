@@ -1,9 +1,13 @@
-"""`sensorium gpu` -- witness a native CUDA process tree.
+"""`sensorium gpu` -- witness a native CUDA process tree, then read it.
 
-One subcommand. `run` spawns the command after `--` with the CUPTI
-injector configured, waits, writes one format-4 `lang="native"` trace
-with no program events, and attaches the per-PID GPU files. The exit
-status is the command's own, including `128 + n` when a signal ended it.
+`run` spawns the command after `--` with the CUPTI injector configured,
+waits, writes one format-4 `lang="native"` trace with no program events,
+and attaches the per-PID GPU files. The exit status is the command's
+own, including `128 + n` when a signal ended it.
+
+`show` is the read-only query: summary, processes, aggregates and gaps
+of a recorded witness. It never prints zero kernels for an unwitnessed,
+unavailable, blocked or pending run.
 
 Missing CUPTI or a compiler does not fail the command: the trace says
 `unavailable`, which is not zero kernels. A pre-existing
@@ -24,6 +28,7 @@ from pathlib import Path
 
 from sensorium import paths, redact
 from sensorium.gpu import pkg
+from sensorium.query import gpu_show_cmd
 from sensorium.record import gpu_witness
 from sensorium.store.writer import TraceWriter
 
@@ -58,10 +63,12 @@ def add_parser(sub) -> None:
         "gpu",
         help="witness GPU activity of a native CUDA program",
         description="Record GPU kernels, memory copies and idle gaps for a "
-                    "native CUDA binary. The command after `--` runs as "
-                    "typed. The command's own status is the exit status.")
+                    "native CUDA binary, or show a recorded GPU witness. "
+                    "The command after `--` runs as typed. The command's "
+                    "own status is the exit status.")
     commands = p.add_subparsers(dest="gpu_cmd", required=True)
     _add_run_parser(commands)
+    gpu_show_cmd.add_nested_parser(commands)
 
 
 def _add_run_parser(sub) -> None:

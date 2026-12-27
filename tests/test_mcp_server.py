@@ -72,7 +72,7 @@ from tests.helpers import record_script
 
 #: The tools a client is always offered, in the order it is shown them.
 NINE = ("runs", "info", "tree", "frame", "grep", "exceptions", "failures",
-        "flow", "watch", "diff")
+        "flow", "watch", "diff", "gpu_show")
 
 #: One flat call tree, four hundred activations deep enough to be worth
 #: capping (`tests/test_mcp_server_process.py` caps this same trace).

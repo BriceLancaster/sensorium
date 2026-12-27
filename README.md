@@ -97,7 +97,7 @@ Claude Code:
 
     claude mcp add sensorium -- /abs/path/to/project/.venv/bin/sensorium mcp --allow-run
 
-`sensorium mcp` serves the same store on stdio. Every query except `redact` is a tool. `record`, `refocus`, `record_c`, and `record_gpu` exist only with `--allow-run`. Tools, the result header, the cap, and the audit file: [docs/mcp.md](docs/mcp.md).
+`sensorium mcp` serves the same store on stdio. Every query except `redact` is a tool. `record`, `refocus`, `record_c`, and `record_gpu` exist only with `--allow-run`. `gpu_show` reads a recorded GPU witness. Tools, the result header, the cap, and the audit file: [docs/mcp.md](docs/mcp.md).
 
 ## How this differs from live debuggers and LLM tracing
 

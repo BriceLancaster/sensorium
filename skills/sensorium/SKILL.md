@@ -10,7 +10,7 @@ Record one run. Ask the trace. Branch on the exit status before trusting the pro
 ## Loop
 
 1. Record from the project root. Only code under that working directory is traced.
-2. `sensorium info last`, then the query that matches the question (`exceptions`, `failures`, `grep`, `flow`, `tree`, `frame`).
+2. `sensorium info last`, then the query that matches the question (`exceptions`, `failures`, `grep`, `flow`, `tree`, `frame`, `gpu show`).
 3. Exit 0 or 1 is the trace's answer. Exit 2 means fix the command. Exit 3 means the recording cannot settle it: re-record. Do not retry a 3 on the same run, and do not re-record on a 2.
 4. Per-line state is opt-in. Re-record with `--focus` (or `sensorium refocus <run> --focus ...`, which re-runs and then says MATCH, DIVERGED, or REFUSED). Then `frame` or `watch`.
 
