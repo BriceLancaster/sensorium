@@ -1,6 +1,7 @@
 """How `info` prints a GPU witness. Absent and failed are not zeros."""
 from __future__ import annotations
 
+from sensorium import paths
 from sensorium.query.caps import witness_gap
 
 
@@ -30,7 +31,11 @@ def gpu_event_lines(trace) -> list[str]:
         text = f"gpu events: {status}{who}."
         if detail:
             text = f"{text} {detail}"
-        return [text]
+        lines = [text]
+        raw = _raw_kept_line(trace, meta.get("gpu_witness_limits") or {})
+        if raw:
+            lines.append(raw)
+        return lines
     overflow = meta.get("gpu_events_overflow")
     over = overflow if isinstance(overflow, int) else 0
     schema = meta.get("gpu_events_schema")
@@ -79,8 +84,9 @@ def gpu_event_lines(trace) -> list[str]:
     if hit:
         names = ", ".join(str(item) for item in hit)
         lines.append(f"gpu cap: {names}.")
-    if limits.get("raw_kept"):
-        lines.append("gpu raw: per-PID record files were kept beside the trace.")
+    raw = _raw_kept_line(trace, limits)
+    if raw:
+        lines.append(raw)
     if detail:
         lines.append(f"gpu note: {detail}")
     else:
@@ -118,11 +124,32 @@ def _memcpy_line(summary: dict) -> str | None:
     return "gpu memcpy: " + ", ".join(parts) + "."
 
 
+def _raw_kept_line(trace, limits: dict) -> str | None:
+    if not limits.get("raw_kept"):
+        return None
+    raw = paths.trace_root() / "gpu-raw" / (
+        trace.meta.get("run_id", trace.path.stem))
+    if raw.is_dir():
+        return f"gpu raw: kept at {raw}"
+    return f"gpu raw: raw_kept is true, but {raw} is missing."
+
+
+def gap_endpoint(kind, name) -> str:
+    """Kind and label without repeating a name that already starts with kind."""
+    kind_s = kind or "?"
+    name_s = name or ""
+    if not name_s or name_s == "?":
+        return kind_s
+    if name_s == kind_s or name_s.startswith(kind_s + " "):
+        return name_s
+    return f"{kind_s} {name_s}"
+
+
 def _gaps_line(gaps) -> str:
     shown = []
     for gap in gaps[:3]:
-        before = gap.before_name or gap.before_kind or "?"
-        after = gap.after_name or gap.after_kind or "?"
+        before = gap_endpoint(gap.before_kind, gap.before_name)
+        after = gap_endpoint(gap.after_kind, gap.after_name)
         shown.append(f"{_fmt_ns(gap.dur_ns)} after {before} before {after}")
     extra = len(gaps) - len(shown)
     text = "gpu gaps: " + "; ".join(shown)

@@ -439,6 +439,10 @@ def _compile(src: Path, dest: Path, compiler: str, cuda: CudaInstall) -> None:
         f"-DSENSORIUM_MEMCPY_LAYOUT={cuda.memcpy_layout}",
         f"-DSENSORIUM_MEMSET_LAYOUT={cuda.memset_layout}",
         f"-DSENSORIUM_SYNC_LAYOUT={cuda.sync_layout}",
+        f"-DSENSORIUM_CUPTI_KERNEL={cuda.kernel_layout}",
+        f"-DSENSORIUM_CUPTI_MEMCPY={cuda.memcpy_layout}",
+        f"-DSENSORIUM_CUPTI_MEMSET={cuda.memset_layout}",
+        f"-DSENSORIUM_CUPTI_SYNC={cuda.sync_layout}",
     ]
     for directory in cuda.include_dirs:
         cmd.extend(["-I", str(directory)])

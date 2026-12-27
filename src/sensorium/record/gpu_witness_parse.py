@@ -229,12 +229,6 @@ def parse_run(gpu_dir: Path, *, target_pid: int | None,
         records += activity_n
         unparsed += decoded.unparsed
         bytes_unread += decoded.bytes_unread
-        if not decoded.complete:
-            complete = False
-        if decoded.dropped is None:
-            dropped_known = False
-        else:
-            dropped_sum += decoded.dropped
         clock_anchors.extend(decoded.anchors)
         parsed = _parse_pid(
             item.pid, decoded, max_keys=max_keys, max_key_bytes=max_key_bytes,
@@ -267,6 +261,7 @@ def parse_run(gpu_dir: Path, *, target_pid: int | None,
             for name, count in parsed["gap_histogram"].items():
                 gap_histogram[name] += count
 
+    complete, dropped_known, dropped_sum = _completeness(included)
     if overflow:
         hit.append("max_keys")
     if bytes_unread:
@@ -354,6 +349,51 @@ def parse_run(gpu_dir: Path, *, target_pid: int | None,
         any_records=any_records or bool(included),
         all_empty_incomplete=all_empty_incomplete,
     )
+
+
+def _cuda_initialized(decoded: DecodeResult) -> bool:
+    """True when CUPTI delivered activity or the process flushed a footer."""
+    return bool(decoded.activity) or decoded.complete
+
+
+def _idle_wrapper(decoded: DecodeResult) -> bool:
+    """Loaded injector, never initialized CUDA, wrote no GPU records."""
+    return (not decoded.activity) and (not decoded.complete)
+
+
+def _completeness(included: list[PidFile]) -> tuple[bool, bool, int]:
+    """Complete flag, dropped-known flag, and dropped sum for included PIDs.
+
+    A parent or sibling that loaded the injector but never initialized CUDA
+    (`cuda_initialized=0`, no kernels/memcpy/memset/sync, no footer) does
+    not spoil a sibling that did initialize CUDA. Completeness and dropped
+    then come from the CUDA-initialized processes. If none initialized
+    CUDA, every included file still has to flush, so a lone SIGKILL stays
+    incomplete with dropped unknown.
+    """
+    if not included:
+        return False, False, 0
+    cuda = [item for item in included
+            if item.decoded is not None and _cuda_initialized(item.decoded)]
+    judged = cuda if cuda else included
+    complete = True
+    dropped_known = True
+    dropped_sum = 0
+    for item in judged:
+        decoded = item.decoded
+        if decoded is None:
+            complete = False
+            dropped_known = False
+            continue
+        if cuda and _idle_wrapper(decoded):
+            continue
+        if not decoded.complete:
+            complete = False
+        if decoded.dropped is None:
+            dropped_known = False
+        else:
+            dropped_sum += decoded.dropped
+    return complete, dropped_known, dropped_sum
 
 
 def _recorded_detail(*, complete: bool, dropped: int | None,

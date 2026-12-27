@@ -34,7 +34,7 @@ Layout ids the version-1 reader knows:
 | Id | Meaning |
 |---|---|
 | 1 | Normalized records written from the installed header's current aliases (`CUpti_ActivityKernel` and friends). |
-| 2 | `CUpti_ActivityKernel11` and `CUpti_ActivityMemcpy6` (CUDA 13.1). |
+| 2 | `CUpti_ActivityKernel11` and `CUpti_ActivityMemcpy6` (CUDA 13.1). The injector compiles against those numbered structs, not the unversioned aliases, because CUDA 13.1's `CUpti_ActivityKernel` omits `graphId` / `graphNodeId`. |
 | 3 | Kernel11 or newer, and `CUpti_ActivityMemcpy7`. |
 | 4 | `CUpti_ActivityKernel12` or newer with Memcpy6. |
 
