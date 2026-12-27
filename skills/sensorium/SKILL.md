@@ -146,4 +146,4 @@ Grams billed as kilograms. `corpus/unit_mismatch/main.py` printed `total: 5569.0
 
 ## MCP
 
-`sensorium mcp --allow-run` offers `record`, `refocus`, and `record_c`. Without `--allow-run` those tools are absent. `--store DIR` is `SENSORIUM_DIR` for the server and its children. `record` takes `command` as an argv array, never a shell string and never `python` itself. Query tools default `run` to `last`. Start the server from the project venv. Tools and the result header: `docs/mcp.md`.
+`sensorium mcp --allow-run` offers `record`, `refocus`, `record_c`, and `record_gpu`. Without `--allow-run` those tools are absent. `--store DIR` is `SENSORIUM_DIR` for the server and its children. `record` takes `command` as an argv array, never a shell string and never `python` itself. Query tools default `run` to `last`. Start the server from the project venv. Tools and the result header: `docs/mcp.md`.

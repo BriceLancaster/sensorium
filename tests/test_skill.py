@@ -41,10 +41,12 @@ def _options() -> set[str]:
     cli._add_run_parser(sub)
     from sensorium.ts import cli as ts_cli
     from sensorium.c import cli as c_cli
+    from sensorium.gpu import cli as gpu_cli
     from sensorium.mcp import cmd as mcp_cmd
     from sensorium.store.gc import add_parsers as add_gc_parsers
     ts_cli.add_parser(sub)
     c_cli.add_parser(sub)
+    gpu_cli.add_parser(sub)
     mcp_cmd.add_parser(sub)
     skill.add_parser(sub)
     add_gc_parsers(sub)

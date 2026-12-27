@@ -619,8 +619,8 @@ NATIVE = Terms(
     identity_basis="none",
     rerun_command="sensorium gpu run -- {command}",
     command_key="argv",
-    interp_key="recorder",
-    interp_fmt="recorder: {}",
+    interp_key="lang",
+    interp_fmt="native",
     kind_labels=MappingProxyType({}),
     exceptions_refusal=(
         "exceptions on a native trace need program events; this recording "

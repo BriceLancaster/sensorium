@@ -21,6 +21,7 @@ from sensorium.store import db
 from sensorium.store.gc import add_parsers as add_gc_parsers
 from sensorium import skill as skill_cmd
 from sensorium.c import cli as c_cli
+from sensorium.gpu import cli as gpu_cli
 from sensorium.ts import cli as ts_cli
 
 _QUERY_MODULES = [runs_cmd, info_cmd, tree_cmd, frame_cmd, grep_cmd,
@@ -215,12 +216,14 @@ def main(argv=None) -> int:
         description="Record a program's execution; query what actually "
                     "happened. `sensorium run` records Python, `cargo "
                     "sensorium` records Rust, `sensorium ts run` records "
-                    "TypeScript and `sensorium c run` records C; every "
-                    "query below reads any of the four traces.")
+                    "TypeScript, `sensorium c run` records C, and "
+                    "`sensorium gpu run` witnesses a native CUDA binary; "
+                    "every query below reads any of those traces.")
     sub = parser.add_subparsers(dest="cmd", required=True)
     _add_run_parser(sub)
     ts_cli.add_parser(sub)
     c_cli.add_parser(sub)
+    gpu_cli.add_parser(sub)
     mcp_cmd.add_parser(sub)
     skill_cmd.add_parser(sub)
     add_gc_parsers(sub)

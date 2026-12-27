@@ -60,7 +60,7 @@ NINE = ["runs", "info", "tree", "frame", "grep", "exceptions", "failures",
         "flow", "watch", "diff"]
 
 #: ...and the tools the flag adds, in the order the gate appends them.
-ELEVEN = [*NINE, "refocus", "record", "record_c"]
+ELEVEN = [*NINE, "refocus", "record", "record_c", "record_gpu"]
 
 #: Enough for `runs` to have an answer; recorded once for the module.
 PROGRAM = """
