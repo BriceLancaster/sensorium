@@ -44,9 +44,10 @@ venv's `sensorium`, never a stale binary on `PATH`. Details:
 
        .venv/bin/sensorium mcp --allow-run --store $PWD/.sensorium
 
-   `--allow-run` is what offers `record`, `refocus` and `record_c`.
-   Without it those are not tools. `record_c` records a C build
-   (`{"command": ["make", "test"]}`) when `--allow-run` is on.
+   `--allow-run` is what offers `record`, `refocus`, `record_c` and
+   `record_gpu`. Without it those are not tools. `record_c` records a C
+   build (`{"command": ["make", "test"]}`) when `--allow-run` is on.
+   `record_gpu` witnesses a native CUDA binary the same way.
    `--store` is `SENSORIUM_DIR` for the server and every child.
 
 7. Register any MCP client with that absolute binary on stdio. The

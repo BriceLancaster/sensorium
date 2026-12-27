@@ -88,10 +88,12 @@ def test_table_with_flag_adds_refocus_then_record():
     """The gate adds refocus, record and record_c, at the end, and
     `record` is the CLI's `run` under the name D2 gave it."""
     table = tools.table(allow_run=True)
-    assert list(table) == THE_NINE + ["refocus", "record", "record_c"]
+    assert list(table) == THE_NINE + ["refocus", "record", "record_c",
+                                      "record_gpu"]
     assert table["record"].schema.command == "run"
     assert table["record"].executes and table["refocus"].executes
     assert table["record_c"].executes
+    assert table["record_gpu"].executes
 
 
 # -- `record`, the one hand-written schema ----------------------------------
@@ -234,7 +236,7 @@ def test_annotations_by_kind():
     table = tools.table(allow_run=True)
     for name in THE_NINE:
         assert table[name].annotations == tools.ANNOTATIONS_QUERY, name
-    for name in ("refocus", "record", "record_c"):
+    for name in ("refocus", "record", "record_c", "record_gpu"):
         assert table[name].annotations == tools.ANNOTATIONS_EXECUTE, name
 
 

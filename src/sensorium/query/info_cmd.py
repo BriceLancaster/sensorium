@@ -296,9 +296,13 @@ def run(args) -> int:
         print(line)
     for line in gpu_event_lines(t):
         print(line)
-    print("recorded: " + "  ".join(f"{k} {counts.get(k, 0)}" for k in
-                                   ("CALL", "RETURN", "RAISE", "HANDLED",
-                                    "YIELD", "RESUME", "LINE")))
+    native = t.lang == "native"
+    if native:
+        print("recorded: no program events (native GPU process tree)")
+    else:
+        print("recorded: " + "  ".join(f"{k} {counts.get(k, 0)}" for k in
+                                       ("CALL", "RETURN", "RAISE", "HANDLED",
+                                        "YIELD", "RESUME", "LINE")))
     # An ABSENT `focus` key and a RECORDED EMPTY one are two different
     # records and print as two different words. The converter writes no key
     # at all on a run that named no focus (`convert/meta.rs`: "no focus, no
@@ -355,10 +359,16 @@ def run(args) -> int:
     # not describe one trace differently.
     ran_tasks = per_task and bool(t.tasks())
     scope = f" outside any {words.task_noun}" if ran_tasks else ""
-    for tid, (h, n) in sorted(t.fingerprints().items()):
-        tag = " (main)" if tid == t.main_thread_id() else ""
-        print(f"fingerprint thread {tid}{tag}: {h} ({n} causal events{scope})")
-    if per_task:
+    if native:
+        print("fingerprints: none (a native GPU trace records no program "
+              "events)")
+    else:
+        for tid, (h, n) in sorted(t.fingerprints().items()):
+            tag = " (main)" if tid == t.main_thread_id() else ""
+            print(f"fingerprint thread {tid}{tag}: {h} ({n} causal events{scope})")
+    if native:
+        print("program events: none; GPU tables are the record")
+    elif per_task:
         # The basis line stays whatever the run did: it says how this
         # recorder defines a thread row, which is what a reader comparing
         # two traces by eye needs. Under Ruling 9 every task has a
@@ -391,25 +401,26 @@ def run(args) -> int:
     # zero, never instead of counting: reading the format and reporting a
     # count is the instrument describing a version number as though it had
     # looked at the trace.
-    unframed = t.unframed_calls()
-    if t.format >= 3 and not unframed:
-        print("unframed calls: 0 (all calls framed in format 3)")
-    else:
-        kinds: dict[str, int] = {}
-        for ev in unframed:
-            k = (ev.payload or {}).get("unframed", "generator/coroutine")
-            kinds[k] = kinds.get(k, 0) + 1
-        detail = ", ".join(f"{k} {n}" for k, n in sorted(kinds.items()))
-        print(f"unframed calls: {len(unframed)}"
-              + (f" ({detail})" if detail else ""))
-    if t.format < 2:
-        print("tasks: not recorded (format-1 trace; parentage assumed)")
-    elif t.tasks():
-        print(f"tasks: {len(t.tasks())} ({_task_names(t.tasks(), words)})")
-    else:
-        # Not "no loop ran": a loop can run and never make a task -- and
-        # loop callbacks run inside it with no current task at all.
-        print(f"tasks: none (no event ran inside {words.a_task})")
+    if not native:
+        unframed = t.unframed_calls()
+        if t.format >= 3 and not unframed:
+            print("unframed calls: 0 (all calls framed in format 3)")
+        else:
+            kinds: dict[str, int] = {}
+            for ev in unframed:
+                k = (ev.payload or {}).get("unframed", "generator/coroutine")
+                kinds[k] = kinds.get(k, 0) + 1
+            detail = ", ".join(f"{k} {n}" for k, n in sorted(kinds.items()))
+            print(f"unframed calls: {len(unframed)}"
+                  + (f" ({detail})" if detail else ""))
+        if t.format < 2:
+            print("tasks: not recorded (format-1 trace; parentage assumed)")
+        elif t.tasks():
+            print(f"tasks: {len(t.tasks())} ({_task_names(t.tasks(), words)})")
+        else:
+            # Not "no loop ran": a loop can run and never make a task -- and
+            # loop callbacks run inside it with no current task at all.
+            print(f"tasks: none (no event ran inside {words.a_task})")
     task_errors = m.get("task_errors", 0)
     if task_errors:
         print(f"task identity errors: {task_errors} -- the task identity "

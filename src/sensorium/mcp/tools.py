@@ -27,8 +27,9 @@ retyped help is right on the day it is typed and wrong the first time
 the flag's own wording improves.
 
 `command_argv` is the seam to the child runner: `(argv, extras)`, where
-`extras` is empty for every tool but `record` and `record_c`. `record`
-holds `cwd` and `python`; `record_c` holds `cwd`. Neither reaches argv.
+`extras` is empty for every tool but `record`, `record_c` and
+`record_gpu`. `record` holds `cwd` and `python`; `record_c` and
+`record_gpu` hold `cwd`. Neither reaches argv.
 """
 from __future__ import annotations
 
@@ -171,6 +172,49 @@ def _record_c_schema() -> ToolSchema:
 #: A C build or program, as the tool `record_c`.
 RECORD_C = _record_c_schema()
 
+_RECORD_GPU_HELP = "witness GPU activity of a native CUDA program"
+_RECORD_GPU_DESCRIPTION = (
+    "Spawns the command after `--` with the CUPTI injector and writes "
+    "one format-4 native trace; `command` is the native argv, for "
+    "example `./app` or `python train.py`. Missing CUPTI still runs "
+    "the command and the trace says unavailable, which is not zero "
+    "kernels.")
+_GPU_COMMAND_HELP = ("the native command argv, for example ./app "
+                     "or python train.py")
+_GPU_CWD_HELP = "the directory to run in"
+_GPU_KEEP_RAW_HELP = ("keep the per-PID GPU record files beside the "
+                      "trace under gpu-raw/<run_id>/")
+_GPU_SIGNAL_HELP = ("signal used for a GPU snapshot flush (default: "
+                    "SIGUSR1). A server should be sent this signal "
+                    "before it is stopped.")
+
+
+def _record_gpu_schema() -> ToolSchema:
+    """`record_gpu`, written out rather than read off a parser.
+
+    `gpu run`'s parser belongs to the recorder. The argv this tool
+    builds is `["gpu", "run", ...]` by hand, the same way `record_c`
+    cannot be `to_argv`'s.
+    """
+    fields = (
+        Field(name="command", kind="array", required=True, positional=True,
+              description=_GPU_COMMAND_HELP),
+        Field(name="cwd", kind="string", required=False,
+              description=_GPU_CWD_HELP),
+        Field(name="keep_raw", kind="boolean", required=False,
+              description=_GPU_KEEP_RAW_HELP, option="--keep-raw"),
+        Field(name="signal", kind="string", required=False,
+              description=_GPU_SIGNAL_HELP, option="--signal"),
+    )
+    parser = argparse.ArgumentParser(prog="sensorium record_gpu",
+                                     exit_on_error=False)
+    return ToolSchema("record_gpu", fields, _RECORD_GPU_HELP,
+                      _RECORD_GPU_DESCRIPTION, parser)
+
+
+#: A native CUDA program, as the tool `record_gpu`.
+RECORD_GPU = _record_gpu_schema()
+
 
 @dataclass(frozen=True)
 class Tool:
@@ -208,6 +252,7 @@ def table(allow_run: bool) -> dict[str, Tool]:
             tools[ts.command] = Tool(ts.command, ts, executes=True)
         tools["record"] = Tool("record", RECORD, executes=True)
         tools["record_c"] = Tool("record_c", RECORD_C, executes=True)
+        tools["record_gpu"] = Tool("record_gpu", RECORD_GPU, executes=True)
     return tools
 
 
@@ -265,9 +310,20 @@ def command_argv(tool: Tool, arguments: dict) -> tuple[list[str], dict]:
     `--include` the target's -- and `cwd`/`python` are the child's
     process, not its arguments. `record_c` is the other: its argv is
     `c run`, with `--strict` before the `--` and `cwd` kept out of argv.
-    Both are refused by `schema.validate` first, so an unknown or
-    missing field is named here in the words every other tool uses.
+    `record_gpu` is the third: its argv is `gpu run`, with `--keep-raw`
+    and `--signal` before the `--`. All three are refused by
+    `schema.validate` first, so an unknown or missing field is named
+    here in the words every other tool uses.
     """
+    if tool.schema is RECORD_GPU:
+        schema.validate(RECORD_GPU, arguments)
+        argv = ["gpu", "run"]
+        if arguments.get("keep_raw"):
+            argv.append("--keep-raw")
+        if arguments.get("signal"):
+            argv.extend(["--signal", arguments["signal"]])
+        argv.extend(["--", *arguments["command"]])
+        return argv, {"cwd": arguments.get("cwd") or None}
     if tool.schema is RECORD_C:
         schema.validate(RECORD_C, arguments)
         argv = ["c", "run"]
