@@ -18,7 +18,9 @@ from sensorium.gpu.format import (
 )
 from sensorium.query.gpu_events import gpu_event_lines
 from sensorium.record.gpu_witness import attach
-from sensorium.record.gpu_witness_keys import MAX_KEY_BYTES, clip_key
+from sensorium.record.gpu_witness_keys import (
+    MAX_KEY_BYTES, _template_head, clip_key,
+)
 from sensorium.record.gpu_witness_parse import parse_run
 from sensorium.store.reader import Trace
 from tests.helpers import record_script, run_cli
@@ -58,6 +60,50 @@ PYTORCH_MUL_MANGLED = (
     "_ZN2at6native29vectorized_elementwise_kernelILi4ENS0_16CUDAFunctor_mulIfEE"
     "St5arrayIcLm4EEEEvRNS0_20TensorIteratorBaseERKNS0_16CUDAFunctor_mulIfEE"
     "_pytorch_mul_float_padding_ZZZZZZZZZZZZZZZZZZZZZZZZ"
+)
+BASALT_ANON_Q8_NAME = (
+    "void basalt::kernels::(anonymous namespace)::native_q8p_chain_kernel<"
+    "128, 64, 32, float, true, basalt::kernels::QuantLayout::Q8Packed, 16>"
+    "(float const*, signed char const*, float*, int, int, int, float)"
+)
+BASALT_ANON_Q8_MANGLED = (
+    "_ZN6basalt7kernels12_GLOBAL__N_123native_q8p_chain_kernel"
+    "ILi128ELi64ELi32EfLb1ENS0_11QuantLayoutELi16EEEvPKfPKaPfiiif"
+    "_basalt_anon_q8_padding_XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"
+)
+BASALT_ANON_GROUPED_NAME = (
+    "void basalt::kernels::(anonymous namespace)::grouped_up_kernel<"
+    "256, 128, 64, __half, false, basalt::kernels::QuantLayout::Q4Grouped, 8>"
+    "(__half const*, signed char const*, __half*, int, int, int)"
+)
+BASALT_ANON_GROUPED_MANGLED = (
+    "_ZN6basalt7kernels12_GLOBAL__N_117grouped_up_kernel"
+    "ILi256ELi128ELi64E6__halfLb0ENS0_11QuantLayoutELi8EEEvPKS2_PKaPS2_iii"
+    "_basalt_anon_grouped_padding_YYYYYYYYYYYYYYYYYYYYYYYYYYYY"
+)
+PYTORCH_CAT_FLOAT_NAME = (
+    "void at::native::(anonymous namespace)::CatArrayBatchedCopy<"
+    "float, unsigned int, 4, 1, at::native::CatArrInputTensorMetadata>"
+    "(float* const*, float const* const*, "
+    "at::native::CatArrInputTensorMetadata const*, unsigned int, "
+    "unsigned int, unsigned int)"
+)
+PYTORCH_CAT_FLOAT_MANGLED = (
+    "_ZN2at6native12_GLOBAL__N_119CatArrayBatchedCopyIfjLi4ELi1ENS0_"
+    "26CatArrInputTensorMetadataEEEvPT_PKS4_PKT0_jjj"
+    "_pytorch_cat_float_padding_AAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+)
+PYTORCH_CAT_HALF_NAME = (
+    "void at::native::(anonymous namespace)::CatArrayBatchedCopy<"
+    "c10::Half, unsigned int, 4, 1, at::native::CatArrInputTensorMetadata>"
+    "(c10::Half* const*, c10::Half const* const*, "
+    "at::native::CatArrInputTensorMetadata const*, unsigned int, "
+    "unsigned int, unsigned int)"
+)
+PYTORCH_CAT_HALF_MANGLED = (
+    "_ZN2at6native12_GLOBAL__N_119CatArrayBatchedCopyIN3c104HalfEjLi4ELi1E"
+    "NS0_26CatArrInputTensorMetadataEEEvPT_PKS6_PKT0_jjj"
+    "_pytorch_cat_half_padding_BBBBBBBBBBBBBBBBBBBBBBBBBBBB"
 )
 
 
@@ -214,6 +260,126 @@ def test_parse_keeps_long_kernel_names_distinct(tmp_path, monkeypatch):
     assert "CUDAFunctor_mul<float>" in joined
     assert "void bas..." not in joined
     assert "void at:..." not in joined
+
+
+def _clipped_name(name, mangled):
+    key, _cut = clip_key(_kernel_key(name, mangled))
+    assert len(key.encode("utf-8")) <= MAX_KEY_BYTES
+    return json.loads(key)["name"]
+
+
+def test_clip_key_keeps_anonymous_namespace_basalt_kernels_distinct():
+    q8 = _clipped_name(BASALT_ANON_Q8_NAME, BASALT_ANON_Q8_MANGLED)
+    grouped = _clipped_name(BASALT_ANON_GROUPED_NAME, BASALT_ANON_GROUPED_MANGLED)
+    assert q8 != grouped
+    assert q8 != "basalt::kernels::"
+    assert grouped != "basalt::kernels::"
+    assert "native_q8p_chain_kernel" in q8
+    assert "grouped_up_kernel" in grouped
+    assert "(anonymous namespace)" in q8
+    assert "(anonymous namespace)" in grouped
+
+
+def test_clip_key_keeps_anonymous_namespace_pytorch_cat_kernels_distinct():
+    flt = _clipped_name(PYTORCH_CAT_FLOAT_NAME, PYTORCH_CAT_FLOAT_MANGLED)
+    half = _clipped_name(PYTORCH_CAT_HALF_NAME, PYTORCH_CAT_HALF_MANGLED)
+    assert flt != half
+    assert flt != "at::native::"
+    assert half != "at::native::"
+    assert "CatArrayBatchedCopy" in flt
+    assert "CatArrayBatchedCopy" in half
+    assert "float" in flt
+    assert "c10::Half" in half
+
+
+def test_template_head_keeps_anonymous_namespace_without_parameter_list():
+    bare = "basalt::kernels::(anonymous namespace)::native_q8p_chain_kernel"
+    assert _template_head(bare) == bare
+    trailing_ns = "basalt::kernels::(anonymous namespace)"
+    assert _template_head(trailing_ns) == trailing_ns
+
+
+def test_template_head_strips_nested_parameter_list_parens():
+    name = (
+        "basalt::kernels::(anonymous namespace)::launch_with_cb"
+        "(int, void (*)(int, float), char)"
+    )
+    assert _template_head(name) == (
+        "basalt::kernels::(anonymous namespace)::launch_with_cb"
+    )
+
+
+def test_template_head_ignores_parens_inside_template_arguments():
+    name = (
+        "at::native::(anonymous namespace)::CatArrayBatchedCopy<"
+        "Foo<(sizeof(int) > 2)>, 4>(float* const*, int)"
+    )
+    assert _template_head(name) == (
+        "at::native::(anonymous namespace)::CatArrayBatchedCopy<"
+        "Foo<(sizeof(int) > 2)>, 4>"
+    )
+
+
+def test_clip_key_anonymous_namespace_long_name_keeps_kernel_under_cap():
+    long_args = ", ".join(
+        f"basalt::kernels::VeryLongTemplateArgTypeName{i}" for i in range(10)
+    )
+    q8_name = (
+        "void basalt::kernels::(anonymous namespace)::native_q8p_chain_kernel<"
+        f"{long_args}>(float const*, float*, int)"
+    )
+    grouped_name = (
+        "void basalt::kernels::(anonymous namespace)::grouped_up_kernel<"
+        f"{long_args}>(__half const*, __half*, int)"
+    )
+    q8 = _clipped_name(q8_name, BASALT_ANON_Q8_MANGLED + "Q" * 80)
+    grouped = _clipped_name(grouped_name, BASALT_ANON_GROUPED_MANGLED + "G" * 80)
+    assert q8 != grouped
+    assert "native_q8p_chain_kernel" in q8
+    assert "grouped_up_kernel" in grouped
+    assert q8 != "basalt::kernels::"
+    assert grouped != "basalt::kernels::"
+
+
+def test_parse_keeps_anonymous_namespace_kernel_names_distinct(
+        tmp_path, monkeypatch):
+    gpu = tmp_path / "gpu"
+    gpu.mkdir()
+
+    def fake_demangle(mangled):
+        from sensorium.gpu.demangle import DemangleResult
+        table = {
+            BASALT_ANON_Q8_MANGLED: BASALT_ANON_Q8_NAME,
+            BASALT_ANON_GROUPED_MANGLED: BASALT_ANON_GROUPED_NAME,
+            PYTORCH_CAT_FLOAT_MANGLED: PYTORCH_CAT_FLOAT_NAME,
+            PYTORCH_CAT_HALF_MANGLED: PYTORCH_CAT_HALF_NAME,
+        }
+        name = table.get(mangled, mangled)
+        return DemangleResult(name=name, name_mangled=mangled, demangler="none")
+
+    monkeypatch.setattr(
+        "sensorium.record.gpu_witness_parse.demangle", fake_demangle)
+    records = [pack_anchor(_anchor(1000, 5000, span=0))]
+    mangled_names = (
+        BASALT_ANON_Q8_MANGLED, BASALT_ANON_GROUPED_MANGLED,
+        PYTORCH_CAT_FLOAT_MANGLED, PYTORCH_CAT_HALF_MANGLED,
+    )
+    for index, mangled in enumerate(mangled_names, start=1):
+        records.append(pack_name(index, mangled))
+        records.append(pack_kernel(_kernel(
+            1000 + index * 100, 1050 + index * 100, name_index=index)))
+    _write_pid(gpu, 42, records)
+    parsed = parse_run(gpu, target_pid=42)
+    names = [json.loads(row.key)["name"] for row in parsed.events
+             if row.kind == "kernel"]
+    assert len(names) == 4
+    assert len(set(names)) == 4
+    joined = " ".join(names)
+    assert "native_q8p_chain_kernel" in joined
+    assert "grouped_up_kernel" in joined
+    assert "CatArrayBatchedCopy" in joined
+    assert "basalt::kernels::" not in names
+    assert "at::native::" not in names
 
 
 def test_wrapper_without_cuda_does_not_spoil_complete_engine(tmp_path):
