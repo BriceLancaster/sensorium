@@ -50,7 +50,7 @@ from sensorium.query import redact_cmd, refocus_cmd
 
 #: The always-offered tools, in the order a client is shown them.
 THE_NINE = ["runs", "info", "tree", "frame", "grep", "exceptions",
-            "failures", "flow", "watch", "diff"]
+            "failures", "flow", "watch", "diff", "gpu_show"]
 
 
 def _run_parser():

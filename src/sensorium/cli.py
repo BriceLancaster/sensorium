@@ -15,8 +15,9 @@ import sys
 from sensorium import invocations, paths
 from sensorium.mcp import cmd as mcp_cmd
 from sensorium.query import (diff_cmd, exceptions_cmd, failures_cmd, flow_cmd,
-                             fmt, frame_cmd, grep_cmd, info_cmd, redact_cmd,
-                             refocus_cmd, runs_cmd, tree_cmd, watch_cmd)
+                             fmt, frame_cmd, gpu_show_cmd, grep_cmd, info_cmd,
+                             redact_cmd, refocus_cmd, runs_cmd, tree_cmd,
+                             watch_cmd)
 from sensorium.store import db
 from sensorium.store.gc import add_parsers as add_gc_parsers
 from sensorium import skill as skill_cmd
@@ -26,7 +27,7 @@ from sensorium.ts import cli as ts_cli
 
 _QUERY_MODULES = [runs_cmd, info_cmd, tree_cmd, frame_cmd, grep_cmd,
                   exceptions_cmd, failures_cmd, flow_cmd, watch_cmd, diff_cmd,
-                  refocus_cmd, redact_cmd]
+                  gpu_show_cmd, refocus_cmd, redact_cmd]
 
 
 def _add_run_parser(sub):
@@ -218,6 +219,7 @@ def main(argv=None) -> int:
                     "sensorium` records Rust, `sensorium ts run` records "
                     "TypeScript, `sensorium c run` records C, and "
                     "`sensorium gpu run` witnesses a native CUDA binary; "
+                    "`sensorium gpu show` reads a recorded GPU witness; "
                     "every query below reads any of those traces.")
     sub = parser.add_subparsers(dest="cmd", required=True)
     _add_run_parser(sub)

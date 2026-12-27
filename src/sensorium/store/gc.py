@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sqlite3
 import time
 from dataclasses import dataclass
@@ -102,13 +103,32 @@ def save_pins(runs: list[str], root: Path | None = None) -> Path:
     return path
 
 
+def _raw_dir(path: Path) -> Path:
+    """`<trace root>/gpu-raw/<run_id>/` beside this trace file."""
+    return path.parent.parent / "gpu-raw" / path.stem
+
+
+def _raw_size(path: Path) -> int:
+    raw = _raw_dir(path)
+    if not raw.is_dir():
+        return 0
+    total = 0
+    for child in raw.rglob("*"):
+        try:
+            if child.is_file():
+                total += child.stat().st_size
+        except OSError:
+            continue
+    return total
+
+
 def _trace_size(path: Path) -> int:
     total = path.stat().st_size
     for ext in ("-wal", "-shm"):
         side = Path(str(path) + ext)
         if side.is_file():
             total += side.stat().st_size
-    return total
+    return total + _raw_size(path)
 
 
 def list_traces(root: Path | None = None) -> list[Item]:
@@ -184,11 +204,17 @@ def _unlink(path: Path) -> None:
     path.unlink(missing_ok=True)
     for ext in ("-wal", "-shm"):
         Path(str(path) + ext).unlink(missing_ok=True)
-    raw = path.parent.parent / "gpu-raw" / path.stem
+    raw = _raw_dir(path)
     if raw.is_dir():
-        for child in raw.iterdir():
-            child.unlink(missing_ok=True)
-        raw.rmdir()
+        shutil.rmtree(raw, ignore_errors=True)
+    parent = raw.parent
+    if parent.is_dir():
+        try:
+            next(parent.iterdir())
+        except StopIteration:
+            parent.rmdir()
+        except OSError:
+            pass
 
 
 def vacuum(path: Path) -> None:

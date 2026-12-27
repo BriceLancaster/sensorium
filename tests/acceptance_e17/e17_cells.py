@@ -73,7 +73,7 @@ LOCKED_CENSUS = (115, 253)
 EXPECTED_VERSION = "0.18.0"
 #: The tools a client is always offered, and the two `--allow-run` adds.
 NINE = ("runs", "info", "tree", "frame", "grep", "exceptions", "failures",
-        "flow", "watch", "diff")
+        "flow", "watch", "diff", "gpu_show")
 ELEVEN = NINE + ("refocus", "record")
 #: H3's bound and H2's floor.
 CAP_BYTES = 65536

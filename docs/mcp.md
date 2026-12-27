@@ -53,13 +53,13 @@ there is no client yet to send JSON-RPC to:
     sensorium mcp: --timeout 0 is not a positive number of seconds
 
 Diagnostics go to stderr and nothing else does: stdout is JSON-RPC. One line
-names the surface at boot (`serving 14 tools (allow_run=True) store=...`), one
+names the surface at boot (`serving 15 tools (allow_run=True) store=...`), one
 per handshake, one per spawned child (`child <pid> pgid <pid> tool <name>`),
 one for the exit reason (`exit 0 (eof)`, `(sigterm)`, `(pipe)`).
 
 ## The tools
 
-Fourteen with `--allow-run`, ten without, listed in this order. Each
+Fifteen with `--allow-run`, eleven without, listed in this order. Each
 description is the command's own `help=` and `description=` -- the two
 sentences `sensorium <cmd> --help` prints -- and each tool's fields are read
 off that command's parser, so neither a sentence nor a flag can disagree with
@@ -77,6 +77,7 @@ the CLI.
 | `flow` | always | provenance of a value or an object. `--value` follows a literal by equality through captured arguments, locals and returns; `--object` follows one identity from the event that captured it; one of the two is required, and each refuses by name what the recording did not capture. |
 | `watch` | always | predicate over captured state. A gdb-style watchpoint evaluated after the fact at every recorded site of one function; needs a `--focus` recording, and NOTHING WAS CHECKED is a refusal, never a pass. |
 | `diff` | always | first causal divergence between two runs. Aligns the two causal streams and names the first event where they part, with drill-in commands; MATCH or DIVERGED, or REFUSED when no verdict exists. |
+| `gpu_show` | always | show GPU witness aggregates, processes and idle gaps. The GPU witness summary, per-process rows, bounded aggregates and the longest GPU-idle gaps of one recorded run. An unwitnessed, unavailable, blocked or pending trace is refused. That is not zero kernels. |
 | `refocus` | `--allow-run` | re-run a recorded command with deeper capture, verified. Executes the recorded command again with the added `--focus` and reports whether it was the same execution — MATCH, DIVERGED or REFUSED; the licence names what was compared. |
 | `record` | `--allow-run` | record one execution. Runs the command under the recorder from `cwd` and writes one trace; only code under `cwd` is recorded; the command is a .py file, a `-m` module or a console script, never `python` itself. |
 | `record_c` | `--allow-run` | record a C build or program. Runs the command under the C recorder and writes one trace; `command` is the build or program argv, for example `make test` or `./a.out`, and `strict` refuses optimized translation units. |

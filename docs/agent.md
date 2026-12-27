@@ -34,6 +34,7 @@ venv's `sensorium`, never a stale binary on `PATH`. Details:
        SENSORIUM_DIR=$PWD/.sensorium .venv/bin/sensorium failures last
        SENSORIUM_DIR=$PWD/.sensorium .venv/bin/sensorium tree last --depth 2
        SENSORIUM_DIR=$PWD/.sensorium .venv/bin/sensorium frame last --fn load_all
+       SENSORIUM_DIR=$PWD/.sensorium .venv/bin/sensorium gpu show last
 
 5. Branch on the process exit before rereading prose: **0** the trace
    said yes, **1** it said no or none, **2** fix the call, **3** change
